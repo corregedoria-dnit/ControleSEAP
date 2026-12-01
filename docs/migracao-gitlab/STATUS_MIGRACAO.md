@@ -46,6 +46,10 @@ A branch `feature/cadastro-multiplos-tacs` está divergente de `main`. Esta prep
 
 ## Banco de dados e integração
 
+
+
+**Conferência do prazo TAC:** o código de `main` calcula a data limite e o prazo em meses com base em `data_publicacao`. O comentário da migration `004_add_tac_prazo_meses.sql` estava divergente (mencionava `data_assinatura`) e foi alinhado nesta branch de preparação para `data_publicacao`. Isso corrige apenas o comentário SQL; não converte essa migration em script aprovado para o banco DNIT.
+
 O banco será provisionado pelo aplicativo institucional próprio. Por isso, os scripts atuais em `database/migrations/` não devem ser tratados como comandos automáticos de criação ou migração do banco DNIT. Eles foram escritos para PostgreSQL e referenciam o esquema `public`, inclusive a tabela legada `processos`.
 
 Antes de homologar operações reais, é necessário receber:
