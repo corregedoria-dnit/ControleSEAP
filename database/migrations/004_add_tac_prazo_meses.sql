@@ -7,7 +7,7 @@ ALTER TABLE public.tacs
     ADD COLUMN IF NOT EXISTS prazo_meses NUMERIC(8,2);
 
 COMMENT ON COLUMN public.tacs.prazo_meses IS
-    'Prazo de cumprimento do TAC em meses, contado a partir da data de assinatura.';
+    'Prazo de cumprimento do TAC em meses, contado a partir da data de publicação.';
 
 -- Conferência:
 -- SELECT id, data_assinatura, data_limite, prazo_meses, prazo_dias
