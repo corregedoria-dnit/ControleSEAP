@@ -4,7 +4,7 @@ import { requireAdmin } from '../middleware/auth.js';
 import { createProcessService } from '../services/process-service.js';
 import { createTacService } from '../services/tac-service.js';
 
-export function createApiRouter({ repository, authMiddleware }) {
+export function createApiRouter({ repository, authMiddleware, authProvider }) {
   const router = Router();
   const auth = Router();
   const processes = Router();
@@ -17,7 +17,7 @@ export function createApiRouter({ repository, authMiddleware }) {
   router.get('/health', (_req, res) => res.json({ status: 'ok', service: 'seap-backend', database: 'not-configured' }));
   auth.post('/login', async (req, res, next) => { try {
     if (!req.body?.username || !req.body?.password) throw new AppError('Usuário e senha são obrigatórios.', 400, 'VALIDATION_ERROR');
-    const session = await repository.login?.(req.body) ?? await Promise.reject(new AppError('Fluxo de autenticação ainda não configurado.', 503, 'INTEGRATION_NOT_CONFIGURED'));
+    const session = await authProvider.login(req.body);
     res.json({ data: session });
   } catch (e) { next(e); } });
   router.use('/auth', auth);
