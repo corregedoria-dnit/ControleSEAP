@@ -6,11 +6,8 @@ import { createRepository } from './repositories/provider.js';
 import { createAuthProvider, createAuthMiddleware } from './middleware/auth.js';
 import { createApiRouter } from './routes/index.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
-import { createProcessService } from './services/process-service.js';
-import { createTacService } from './services/tac-service.js';
 
 export function createApp({ repository = createRepository(), authProvider = createAuthProvider() } = {}) {
-  globalThis.__seapServices = { createProcessService, createTacService };
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
