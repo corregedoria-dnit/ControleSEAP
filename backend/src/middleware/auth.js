@@ -4,6 +4,9 @@ import { notConfigured, AppError } from '../errors.js';
 // será conectado aqui. Não há autenticação fictícia nem usuário administrativo padrão.
 export function createAuthProvider() {
   return {
+    async login(_credentials) {
+      throw notConfigured('fluxo de autenticação institucional');
+    },
     async authenticate(_authorizationHeader) {
       throw notConfigured('provedor institucional de identidade');
     },
