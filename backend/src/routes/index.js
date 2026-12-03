@@ -6,6 +6,7 @@ import { createTacService } from '../services/tac-service.js';
 
 export function createApiRouter({ repository, authMiddleware }) {
   const router = Router();
+  const auth = Router();
   const processes = Router();
   const tacs = Router();
   const users = Router();
@@ -14,6 +15,12 @@ export function createApiRouter({ repository, authMiddleware }) {
   const tacService = createTacService(repository);
 
   router.get('/health', (_req, res) => res.json({ status: 'ok', service: 'seap-backend', database: 'not-configured' }));
+  auth.post('/login', async (req, res, next) => { try {
+    if (!req.body?.username || !req.body?.password) throw new AppError('Usuário e senha são obrigatórios.', 400, 'VALIDATION_ERROR');
+    const session = await repository.login?.(req.body) ?? await Promise.reject(new AppError('Fluxo de autenticação ainda não configurado.', 503, 'INTEGRATION_NOT_CONFIGURED'));
+    res.json({ data: session });
+  } catch (e) { next(e); } });
+  router.use('/auth', auth);
   router.use(authMiddleware);
 
   processes.get('/', async (_req, res, next) => { try { res.json({ data: await processService.list() }); } catch (e) { next(e); } });
