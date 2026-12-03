@@ -39,7 +39,7 @@ export function createApiRouter({ repository, authMiddleware, authProvider }) {
   tacs.delete('/:id', async (req, res, next) => { try { await tacService.remove(req.params.id); res.status(204).end(); } catch (e) { next(e); } });
 
   config.get('/', async (_req, res, next) => { try { res.json({ data: await repository.getConfig() }); } catch (e) { next(e); } });
-  config.put('/', async (req, res, next) => { try { res.json({ data: await repository.saveConfig(req.body) }); } catch (e) { next(e); } });
+  config.put('/', requireAdmin, async (req, res, next) => { try { res.json({ data: await repository.saveConfig(req.body) }); } catch (e) { next(e); } });
 
   users.get('/', requireAdmin, async (_req, res, next) => { try {
     const rows = await repository.listUsers();
