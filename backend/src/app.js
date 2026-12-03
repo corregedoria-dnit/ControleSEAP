@@ -24,6 +24,7 @@ export function createApp({ repository = createRepository(), authProvider = crea
   app.use(config.apiBasePath, createApiRouter({
     repository,
     authMiddleware: createAuthMiddleware(authProvider),
+    authProvider,
   }));
   app.use(notFoundHandler);
   app.use(errorHandler);
