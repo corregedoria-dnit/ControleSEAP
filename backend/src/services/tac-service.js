@@ -42,7 +42,10 @@ export function calculateMonths(startValue, endValue) {
 
 export function normalizeTac(input, { partial = false } = {}) {
   const data = { ...input };
-  const allowedStatuses = ['Em negociação', 'Proposto e aceito', 'Celebrado', 'Finalizado', 'Proposto e não aceito'];
+  if (!partial && !String(data.processo_origem_id || '').trim()) {
+    throw new AppError('O identificador do Processo de Admissibilidade é obrigatório.', 400, 'VALIDATION_ERROR');
+  }
+  const allowedStatuses = ['Em negociação', 'TAC proposto e aceito', 'Celebrado', 'Finalizado', 'TAC proposto e não aceito'];
   if (!partial || 'status' in data) {
     data.status = data.status || 'Em negociação';
     if (!allowedStatuses.includes(data.status)) throw new AppError('Status de TAC inválido.', 400, 'VALIDATION_ERROR');
