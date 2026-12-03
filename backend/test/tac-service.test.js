@@ -26,9 +26,9 @@ test('data limite manual prevalece e atualiza o prazo em meses', () => {
 });
 
 test('impede prazo sem data de publicação', () => {
-  assert.throws(() => normalizeTac({ prazo_meses: 12 }), /data de publicação/i);
+  assert.throws(() => normalizeTac({ processo_origem_id: 'proc-1', prazo_meses: 12 }), /data de publicação/i);
 });
 
 test('exige número do PAD quando origem_pad estiver marcada', () => {
-  assert.throws(() => normalizeTac({ origem_pad: true }), /número do processo PAD/i);
+  assert.throws(() => normalizeTac({ processo_origem_id: 'proc-1', origem_pad: true }), /número do processo PAD/i);
 });
