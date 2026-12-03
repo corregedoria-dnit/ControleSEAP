@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { AppError } from '../errors.js';
 import { requireAdmin } from '../middleware/auth.js';
+import { createProcessService } from '../services/process-service.js';
+import { createTacService } from '../services/tac-service.js';
 
 export function createApiRouter({ repository, authMiddleware }) {
   const router = Router();
@@ -8,9 +10,6 @@ export function createApiRouter({ repository, authMiddleware }) {
   const tacs = Router();
   const users = Router();
   const config = Router();
-  const { createProcessService } = awaitImportGuard();
-  const { createTacService } = awaitImportGuard();
-
   const processService = createProcessService(repository);
   const tacService = createTacService(repository);
 
@@ -64,9 +63,4 @@ export function createApiRouter({ repository, authMiddleware }) {
   router.use('/configuracoes', config);
   router.use('/usuarios', users);
   return router;
-}
-
-// Helper local para evitar dependência circular na construção do router.
-function awaitImportGuard() {
-  return globalThis.__seapServices;
 }
