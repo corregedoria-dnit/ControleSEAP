@@ -329,7 +329,7 @@ class TACSerializer(serializers.ModelSerializer):
                 {"processo_pad": "Informe o número do processo PAD quando a origem for um PAD."}
             )
         if not origem_pad:
-            attrs["processo_pad"] = ""
+            attrs["processo_pad"] = None
 
         if normalized["status"] == TAC.Status.CELEBRADO and acusado_vinculo and processo:
             qs = TAC.objects.filter(

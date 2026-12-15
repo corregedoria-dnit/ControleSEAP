@@ -329,8 +329,8 @@ class TAC(models.Model):
         ProcessoAdmissibilidade, on_delete=models.CASCADE, related_name="tacs"
     )
     # Campo legado preservado; não é usado como vínculo operacional sem reconciliação.
-    processo_legado_id = models.CharField(max_length=80, blank=True, default="")
-    numero_processo = models.CharField(max_length=80, blank=True, default="")
+    processo_legado_id = models.CharField(max_length=80, null=True, blank=True)
+    numero_processo = models.CharField(max_length=80, null=True, blank=True)
     processo_acusado = models.ForeignKey(
         ProcessoAcusado,
         on_delete=models.CASCADE,
@@ -342,22 +342,22 @@ class TAC(models.Model):
         max_length=300, default=TAC_ACUSADO_PENDENTE, blank=False
     )
     origem_pad = models.BooleanField(default=False)
-    processo_pad = models.CharField(max_length=100, blank=True, default="")
-    processo_comunicacao_chefia = models.CharField(max_length=100, blank=True, default="")
+    processo_pad = models.CharField(max_length=100, null=True, blank=True)
+    processo_comunicacao_chefia = models.CharField(max_length=100, null=True, blank=True)
     cadastrado_epad = models.BooleanField(default=False)
     data_proposta = models.DateField(null=True, blank=True)
     status = models.CharField(
         max_length=40, choices=Status.choices, default=Status.EM_NEGOCIACAO, db_index=True
     )
-    status_legado = models.CharField(max_length=100, blank=True, default="")
+    status_legado = models.CharField(max_length=100, null=True, blank=True)
     data_status = models.DateField(null=True, blank=True)
     prazo_dias = models.IntegerField(null=True, blank=True)
     data_assinatura = models.DateField(null=True, blank=True)
     data_publicacao = models.DateField(null=True, blank=True)
-    prazo_meses = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    prazo_meses = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True)
     data_limite = models.DateField(null=True, blank=True)
     data_finalizacao = models.DateField(null=True, blank=True)
-    observacoes = models.TextField(blank=True, default="")
+    observacoes = models.TextField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(default=timezone.now)
 
@@ -369,10 +369,26 @@ class TAC(models.Model):
             models.Index(fields=("data_publicacao",), name="ix_tac_publicacao"),
             models.Index(fields=("data_limite",), name="ix_tac_limite"),
         ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(prazo_dias__isnull=True) | models.Q(prazo_dias__gte=0),
+                name="tacs_prazo_dias_check",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(origem_pad=False)
+                    | (
+                        models.Q(processo_pad__isnull=False)
+                        & ~models.Q(processo_pad="")
+                    )
+                ),
+                name="tacs_origem_pad_check",
+            ),
+        ]
 
     def clean(self):
         super().clean()
-        if self.origem_pad and not self.processo_pad.strip():
+        if self.origem_pad and not (self.processo_pad or "").strip():
             raise ValidationError({"processo_pad": "Informe o número do processo PAD."})
         if self.processo_acusado_id and self.processo_origem_id:
             if self.processo_acusado.processo_id != self.processo_origem_id:

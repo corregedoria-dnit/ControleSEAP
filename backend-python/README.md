@@ -10,7 +10,7 @@ Backend em Python separado do backend Node.js legado. A estrutura anterior foi m
 - `mssql-django` 2.0 para Microsoft SQL Server 2019.
 - Persistência exclusivamente pelo Django ORM.
 
-A versão 2.0 do `mssql-django` declara suporte ao SQL Server 2019 e Django 5.2. Ela requer `mssql-python` 1.15+; a instalação depende da plataforma/arquitetura do runner do DNIT. Validar esse ponto com a CGTI antes de fixar a imagem de execução.
+A versão 2.0 do `mssql-django` declara suporte ao SQL Server 2019 e Django 5.2. Ela requer `mssql-python` 1.15+; a instalação depende da plataforma/arquitetura do runner do DNIT. Validar esse ponto com a CGTI antes de fixar a imagem de execução. A precisão/escala definitiva do campo legado `prazo_meses` e a preservação da nulidade dos campos TAC devem ser confirmadas na matriz física completa antes da migration inicial.
 
 ## Estrutura implementada
 
@@ -64,6 +64,10 @@ python -m venv .venv
 # Linux/macOS: source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
+
+Para executar os mesmos testes no GitLab CI, o arquivo `.gitlab-ci.yml` desta pasta é um modelo de pipeline. Se o conteúdo de `backend-python` for copiado para a raiz do repositório `seap-backend`, copie também esse arquivo para a raiz do repositório. O pipeline executa compilação sintática, testes de domínio, verificação Django e testes de API com SQLite temporário; não executa deploy.
+
+O arquivo `requirements-test.txt` contém apenas Django e DRF, pois a bateria de testes usa SQLite e não exige uma instância SQL Server. A instalação do driver SQL Server e os testes de conectividade serão uma etapa separada da homologação.
 
 Testes das regras puras de prazo de TAC:
 
