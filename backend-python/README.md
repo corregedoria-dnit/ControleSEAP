@@ -10,7 +10,7 @@ Backend em Python separado do backend Node.js legado. A estrutura anterior foi m
 - `mssql-django` 2.0 para Microsoft SQL Server 2019.
 - Persistência exclusivamente pelo Django ORM.
 
-A versão 2.0 do `mssql-django` declara suporte ao SQL Server 2019 e Django 5.2. Ela requer `mssql-python` 1.15+; a instalação depende da plataforma/arquitetura do runner do DNIT. Validar esse ponto com a CGTI antes de fixar a imagem de execução. A precisão/escala definitiva do campo legado `prazo_meses` e a preservação da nulidade dos campos TAC devem ser confirmadas na matriz física completa antes da migration inicial.
+A versão 2.0 do `mssql-django` declara suporte ao SQL Server 2019 e Django 5.2. Ela requer `mssql-python` 1.15+; a instalação depende da plataforma/arquitetura do runner do DNIT. Validar esse ponto com a CGTI antes de fixar a imagem de execução. A precisão/escala definitiva do campo legado `prazo_meses` e a preservação da nulidade dos campos TAC devem ser confirmadas na matriz física completa antes da migration inicial. A coluna `processo_legado_id` tinha restrição `UNIQUE` na origem; o valor permanece preservado, mas a restrição ainda precisa de equivalência explícita no SQL Server, considerando o tratamento de múltiplos valores `NULL`.
 
 ## Estrutura implementada
 
