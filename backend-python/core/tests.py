@@ -13,6 +13,7 @@ from core.models import (
     RegistroAuditoria,
     ResultadoAcusado,
     TAC,
+    PerfilUsuario,
 )
 from core.serializers import ProcessoAdmissibilidadeSerializer
 
@@ -25,12 +26,77 @@ class SeapApiTests(APITestCase):
             email="admin@example.invalid",
             password="test-password",
         )
+        PerfilUsuario.objects.create(
+            usuario=self.user,
+            nome_completo="Administrador SEAP",
+            deve_trocar_senha=False,
+        )
         self.client.force_authenticate(user=self.user)
 
     def make_process(self, **kwargs):
         defaults = {"sei": "50600.000001/2026-10", "objeto": "Teste"}
         defaults.update(kwargs)
         return ProcessoAdmissibilidade.objects.create(**defaults)
+
+    def test_initial_password_must_be_changed_before_business_api_access(self):
+        user_model = get_user_model()
+        user = user_model.objects.create_user(
+            username="primeiro-acesso",
+            email="first@example.invalid",
+            password="Temporary-Password-2026!",
+        )
+        PerfilUsuario.objects.create(
+            usuario=user, nome_completo="Usuário Primeiro Acesso", deve_trocar_senha=True
+        )
+        self.client.force_authenticate(user=None)
+        self.client.logout()
+        self.client.login(username="primeiro-acesso", password="Temporary-Password-2026!")
+        blocked = self.client.get(reverse("processo-list"))
+        self.assertEqual(blocked.status_code, 403)
+
+        changed = self.client.post(
+            reverse("auth-change-password"),
+            {
+                "senha_atual": "Temporary-Password-2026!",
+                "nova_senha": "New-Strong-Password-2026!",
+            },
+            format="json",
+        )
+        self.assertEqual(changed.status_code, 200)
+        user.refresh_from_db()
+        self.assertFalse(user.perfil_seap.deve_trocar_senha)
+        allowed = self.client.get(reverse("processo-list"))
+        self.assertEqual(allowed.status_code, 200)
+
+    def test_admin_can_create_user_with_hashed_temporary_password(self):
+        response = self.client.post(
+            reverse("usuario-list"),
+            {
+                "username": "novo-usuario",
+                "email": "novo@example.invalid",
+                "nome_completo": "Novo Usuário",
+                "is_admin": False,
+                "senha_provisoria": "Temporary-Strong-Password-2026!",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        created_user = get_user_model().objects.get(username="novo-usuario")
+        self.assertTrue(created_user.check_password("Temporary-Strong-Password-2026!"))
+        self.assertTrue(created_user.perfil_seap.deve_trocar_senha)
+        self.assertNotIn("senha_provisoria", response.data)
+        self.assertNotIn("password", response.data)
+
+    def test_non_admin_cannot_list_or_manage_users(self):
+        ordinary = get_user_model().objects.create_user(
+            username="usuario-comum", password="Strong-Password-2026!"
+        )
+        PerfilUsuario.objects.create(
+            usuario=ordinary, nome_completo="Usuário comum", deve_trocar_senha=False
+        )
+        self.client.force_authenticate(user=ordinary)
+        response = self.client.get(reverse("usuario-list"))
+        self.assertEqual(response.status_code, 403)
 
     def test_health_endpoint_does_not_claim_database_connectivity(self):
         response = self.client.get("/api/v1/health/")

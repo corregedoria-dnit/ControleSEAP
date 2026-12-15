@@ -6,6 +6,12 @@ from .views import (
     DiligenciaViewSet,
     DistribuicaoViewSet,
     HealthView,
+    CsrfTokenView,
+    SessionLoginView,
+    SessionLogoutView,
+    CurrentUserView,
+    ChangeInitialPasswordView,
+    UsuarioViewSet,
     HistoricoStatusTACViewSet,
     NotaTecnicaViewSet,
     PessoaAcusadaViewSet,
@@ -28,8 +34,14 @@ router.register("diligencias", DiligenciaViewSet, basename="diligencia")
 router.register("processos-relacionados", ProcessoRelacionadoViewSet, basename="processo-relacionado")
 router.register("tacs", TACViewSet, basename="tac")
 router.register("historico-status-tac", HistoricoStatusTACViewSet, basename="historico-status-tac")
+router.register("usuarios", UsuarioViewSet, basename="usuario")
 
 urlpatterns = [
+    path("auth/csrf/", CsrfTokenView.as_view(), name="auth-csrf"),
+    path("auth/login/", SessionLoginView.as_view(), name="auth-login"),
+    path("auth/logout/", SessionLogoutView.as_view(), name="auth-logout"),
+    path("auth/me/", CurrentUserView.as_view(), name="auth-me"),
+    path("auth/change-password/", ChangeInitialPasswordView.as_view(), name="auth-change-password"),
     path("health/", HealthView.as_view(), name="health"),
     path("", include(router.urls)),
 ]

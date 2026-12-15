@@ -344,3 +344,134 @@ class TACSerializer(serializers.ModelSerializer):
                     {"status": "Esse acusado já possui um TAC celebrado neste processo de admissibilidade."}
                 )
         return attrs
+
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ObjectDoesNotExist, ValidationError as DjangoValidationError
+from django.utils import timezone
+
+
+class UsuarioAdminSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    username = serializers.CharField(max_length=150)
+    email = serializers.EmailField(required=False, allow_blank=True)
+    nome_completo = serializers.CharField(max_length=200)
+    is_admin = serializers.BooleanField(required=False, default=False)
+    is_active = serializers.BooleanField(required=False, default=True)
+    senha_provisoria = serializers.CharField(
+        write_only=True, required=False, min_length=12, trim_whitespace=False
+    )
+
+    def to_representation(self, instance):
+        try:
+            profile = instance.perfil_seap
+        except ObjectDoesNotExist:
+            profile = None
+        return {
+            "id": instance.pk,
+            "username": instance.username,
+            "email": instance.email,
+            "nome_completo": profile.nome_completo if profile else instance.get_full_name(),
+            "is_admin": bool(instance.is_staff or instance.is_superuser),
+            "is_active": instance.is_active,
+            "deve_trocar_senha": profile.deve_trocar_senha if profile else True,
+        }
+
+    def validate_username(self, value):
+        queryset = get_user_model().objects.filter(username=value)
+        if self.instance:
+            queryset = queryset.exclude(pk=self.instance.pk)
+        if queryset.exists():
+            raise serializers.ValidationError("Esse nome de usuário já está cadastrado.")
+        return value
+
+    def validate(self, attrs):
+        password = attrs.get("senha_provisoria")
+        if self.instance is None and not password:
+            raise serializers.ValidationError(
+                {"senha_provisoria": "Informe a senha provisória inicial."}
+            )
+        if password:
+            candidate = get_user_model()(
+                username=attrs.get("username", getattr(self.instance, "username", ""))
+            )
+            try:
+                validate_password(password, user=candidate)
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError(
+                    {"senha_provisoria": list(exc.messages)}
+                ) from exc
+        return attrs
+
+    def create(self, validated_data):
+        user_model = get_user_model()
+        password = validated_data.pop("senha_provisoria")
+        user = user_model.objects.create_user(
+            username=validated_data["username"],
+            email=validated_data.get("email", ""),
+            password=password,
+            is_staff=validated_data.get("is_admin", False),
+            is_active=validated_data.get("is_active", True),
+        )
+        from .models import PerfilUsuario
+        PerfilUsuario.objects.create(
+            usuario=user,
+            nome_completo=validated_data["nome_completo"],
+            deve_trocar_senha=True,
+        )
+        return user
+
+    def update(self, instance, validated_data):
+        from .models import PerfilUsuario
+        profile, _ = PerfilUsuario.objects.get_or_create(
+            usuario=instance,
+            defaults={"nome_completo": instance.get_full_name() or instance.username},
+        )
+        instance.username = validated_data.get("username", instance.username)
+        instance.email = validated_data.get("email", instance.email)
+        instance.is_staff = validated_data.get("is_admin", instance.is_staff)
+        instance.is_active = validated_data.get("is_active", instance.is_active)
+        profile.nome_completo = validated_data.get("nome_completo", profile.nome_completo)
+        if "senha_provisoria" in validated_data:
+            instance.set_password(validated_data["senha_provisoria"])
+            profile.deve_trocar_senha = True
+            profile.primeiro_acesso_em = None
+        instance.save()
+        profile.atualizado_em = timezone.now()
+        profile.save()
+        return instance
+
+
+class MeuPerfilSerializer(serializers.Serializer):
+    email = serializers.EmailField(required=False, allow_blank=True)
+    nome_completo = serializers.CharField(max_length=200, required=False)
+
+    def to_representation(self, instance):
+        try:
+            profile = instance.perfil_seap
+        except ObjectDoesNotExist:
+            profile = None
+        return {
+            "id": instance.pk,
+            "username": instance.username,
+            "email": instance.email,
+            "nome_completo": profile.nome_completo if profile else instance.get_full_name(),
+            "is_admin": bool(instance.is_staff or instance.is_superuser),
+            "deve_trocar_senha": profile.deve_trocar_senha if profile else True,
+        }
+
+    def update(self, instance, validated_data):
+        from .models import PerfilUsuario
+        profile, _ = PerfilUsuario.objects.get_or_create(
+            usuario=instance,
+            defaults={"nome_completo": instance.get_full_name() or instance.username},
+        )
+        if "email" in validated_data:
+            instance.email = validated_data["email"]
+            instance.save(update_fields=["email"])
+        if "nome_completo" in validated_data:
+            profile.nome_completo = validated_data["nome_completo"]
+            profile.atualizado_em = timezone.now()
+            profile.save(update_fields=["nome_completo", "atualizado_em"])
+        return instance

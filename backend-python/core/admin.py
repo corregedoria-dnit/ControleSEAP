@@ -40,3 +40,7 @@ admin.site.register(Diligencia)
 admin.site.register(ProcessoRelacionado)
 admin.site.register(HistoricoStatusTAC)
 admin.site.register(RegistroAuditoria)
+
+from .models import PerfilUsuario
+
+admin.site.register(PerfilUsuario)

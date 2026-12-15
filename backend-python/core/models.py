@@ -445,3 +445,20 @@ class RegistroAuditoria(models.Model):
         db_table = "auditoria_eventos"
         ordering = ("-criado_em",)
         indexes = [models.Index(fields=("entidade", "objeto_id", "criado_em"), name="ix_aud_ent_obj_data")]
+
+
+class PerfilUsuario(models.Model):
+    """Dados complementares do usuário nativo do Django para o SEAP."""
+    usuario = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="perfil_seap"
+    )
+    nome_completo = models.CharField(max_length=200)
+    deve_trocar_senha = models.BooleanField(default=True)
+    primeiro_acesso_em = models.DateTimeField(null=True, blank=True)
+    atualizado_em = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "usuarios_perfis"
+
+    def __str__(self):
+        return self.nome_completo

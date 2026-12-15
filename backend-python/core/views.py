@@ -1,9 +1,15 @@
 from django.db import transaction
+from django.contrib.auth import authenticate, get_user_model, login, logout, update_session_auth_hash
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.middleware.csrf import get_token
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import ensure_csrf_cookie, csrf_protect
 from django.forms.models import model_to_dict
 from django.utils import timezone
-from rest_framework import filters, mixins, viewsets
+from rest_framework import filters, mixins, status, viewsets
 from rest_framework.exceptions import ValidationError
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -21,7 +27,7 @@ from .models import (
     ResultadoAcusado,
     TAC,
 )
-from .permissions import AdminOnlyWrite, AuthenticatedAdminDelete
+from .permissions import AdminOnly, AdminOnlyWrite, AuthenticatedAdminDelete, SeapAuthenticated
 from .serializers import (
     AnalistaSerializer,
     HistoricoStatusTACSerializer,
@@ -34,6 +40,8 @@ from .serializers import (
     ProcessoRelacionadoSerializer,
     ResultadoAcusadoSerializer,
     TACSerializer,
+    UsuarioAdminSerializer,
+    MeuPerfilSerializer,
 )
 
 
@@ -76,6 +84,171 @@ class AuditedModelViewSet(viewsets.ModelViewSet):
                 anteriores=model_to_dict(instance),
             )
             instance.delete()
+
+
+
+@method_decorator(ensure_csrf_cookie, name="dispatch")
+class CsrfTokenView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response({"csrfToken": get_token(request)})
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class SessionLoginView(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        username = str(request.data.get("username", "")).strip()
+        password = request.data.get("password", "")
+        if not username or not password:
+            return Response(
+                {"detail": "Informe usuário e senha."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        user = authenticate(request, username=username, password=password)
+        if user is None:
+            return Response(
+                {"detail": "Usuário ou senha inválidos."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+        from .models import PerfilUsuario
+        profile, _ = PerfilUsuario.objects.get_or_create(
+            usuario=user,
+            defaults={"nome_completo": user.get_full_name() or user.username},
+        )
+        login(request, user)
+        return Response({
+            "user": MeuPerfilSerializer(user).data,
+            "deve_trocar_senha": profile.deve_trocar_senha,
+        })
+
+
+class SessionLogoutView(APIView):
+    permission_classes = [SeapAuthenticated]
+    allow_during_password_change = True
+
+    def post(self, request):
+        logout(request)
+        return Response({"detail": "Sessão encerrada."})
+
+
+class CurrentUserView(APIView):
+    permission_classes = [SeapAuthenticated]
+    allow_during_password_change = True
+
+    def get(self, request):
+        from .models import PerfilUsuario
+        PerfilUsuario.objects.get_or_create(
+            usuario=request.user,
+            defaults={"nome_completo": request.user.get_full_name() or request.user.username},
+        )
+        return Response(MeuPerfilSerializer(request.user).data)
+
+    def patch(self, request):
+        serializer = MeuPerfilSerializer(
+            request.user, data=request.data, partial=True
+        )
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+        return Response(MeuPerfilSerializer(user).data)
+
+
+class ChangeInitialPasswordView(APIView):
+    permission_classes = [IsAuthenticated]
+    allow_during_password_change = True
+
+    def post(self, request):
+        current_password = request.data.get("senha_atual", "")
+        new_password = request.data.get("nova_senha", "")
+        if not current_password or not new_password:
+            raise ValidationError({"detail": "Informe a senha atual e a nova senha."})
+        if not request.user.check_password(current_password):
+            raise ValidationError({"senha_atual": "A senha atual está incorreta."})
+        try:
+            validate_password(new_password, user=request.user)
+        except DjangoValidationError as exc:
+            raise ValidationError({"nova_senha": list(exc.messages)}) from exc
+
+        from .models import PerfilUsuario
+        profile, _ = PerfilUsuario.objects.get_or_create(
+            usuario=request.user,
+            defaults={"nome_completo": request.user.get_full_name() or request.user.username},
+        )
+        request.user.set_password(new_password)
+        request.user.save(update_fields=["password"])
+        profile.deve_trocar_senha = False
+        profile.primeiro_acesso_em = timezone.now()
+        profile.atualizado_em = timezone.now()
+        profile.save(update_fields=["deve_trocar_senha", "primeiro_acesso_em", "atualizado_em"])
+        update_session_auth_hash(request, request.user)
+        return Response({"detail": "Senha alterada com sucesso.", "deve_trocar_senha": False})
+
+
+class UsuarioViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.CreateModelMixin,
+    mixins.UpdateModelMixin,
+    viewsets.GenericViewSet,
+):
+    queryset = get_user_model().objects.all().order_by("username")
+    serializer_class = UsuarioAdminSerializer
+    permission_classes = [AdminOnly]
+    http_method_names = ["get", "post", "put", "patch", "head", "options"]
+
+    def perform_create(self, serializer):
+        user = serializer.save()
+        registrar_auditoria(
+            usuario=self.request.user,
+            entidade="usuario",
+            objeto_id=user.pk,
+            acao="criacao",
+            novos={
+                "username": user.username,
+                "email": user.email,
+                "nome_completo": user.perfil_seap.nome_completo,
+                "is_admin": user.is_staff,
+                "is_active": user.is_active,
+                "deve_trocar_senha": user.perfil_seap.deve_trocar_senha,
+            },
+        )
+
+    def perform_update(self, serializer):
+        instance = self.get_object()
+        if instance.pk == self.request.user.pk:
+            is_admin = serializer.validated_data.get("is_admin", instance.is_staff)
+            is_active = serializer.validated_data.get("is_active", instance.is_active)
+            if not is_admin or not is_active:
+                raise ValidationError(
+                    "O administrador conectado não pode retirar a própria administração ou desativar a própria conta."
+                )
+        before = {
+            "username": instance.username,
+            "email": instance.email,
+            "is_admin": instance.is_staff,
+            "is_active": instance.is_active,
+        }
+        user = serializer.save()
+        after = {
+            "username": user.username,
+            "email": user.email,
+            "nome_completo": user.perfil_seap.nome_completo,
+            "is_admin": user.is_staff,
+            "is_active": user.is_active,
+            "deve_trocar_senha": user.perfil_seap.deve_trocar_senha,
+        }
+        registrar_auditoria(
+            usuario=self.request.user,
+            entidade="usuario",
+            objeto_id=user.pk,
+            acao="alteracao",
+            anteriores=before,
+            novos=after,
+        )
 
 
 class HealthView(APIView):
