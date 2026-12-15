@@ -8,6 +8,11 @@ from django.db import models
 from django.utils import timezone
 
 
+def gerar_id_texto() -> str:
+    """Gera identificador textual compatível com a chave legada de processos."""
+    return str(uuid.uuid4())
+
+
 TAC_ACUSADO_PENDENTE = (
     "Acusado será definido manualmente após a migração da base de dados"
 )
@@ -39,7 +44,7 @@ class ProcessoAdmissibilidade(models.Model):
             "Juntado a processo existente",
         )
 
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    id = models.CharField(max_length=80, primary_key=True, default=gerar_id_texto, editable=False)
     sei = models.CharField(max_length=80, db_index=True)
     data_entrada = models.DateField(null=True, blank=True, db_column="data_ent")
     objeto = models.TextField(blank=True, default="")

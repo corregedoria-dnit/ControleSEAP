@@ -15,7 +15,7 @@ A versão 2.0 do `mssql-django` declara suporte ao SQL Server 2019 e Django 5.2.
 ## Estrutura implementada
 
 - Modelos relacionais para processos de admissibilidade, acusados, vínculo processo-acusado, resultados individuais, analistas, distribuições, nota técnica, diligências, processos relacionados, TACs, histórico de status de TAC, perfil de usuário e auditoria.
-- Campos legados de processos e TACs preservados no modelo, inclusive campos antigos de status e datas.
+- Campos legados de processos e TACs preservados no modelo, inclusive campos antigos de status e datas. A chave de `processos` é textual no modelo, compatível com o tipo da coluna de origem referenciada pelos TACs; novos identificadores também são gerados como texto.
 - Resultados individualizados por acusado.
 - Uma nota técnica por processo.
 - Um único destinatário por diligência.
